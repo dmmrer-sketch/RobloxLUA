@@ -1,0 +1,685 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
+local Debris = game:GetService("Debris")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local StarterGui = game:GetService("StarterGui")
+local Stats = game:GetService("Stats")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+local Hub = {
+    ActivePage = nil,
+    Visible = true,
+    Toggled = true,
+    AimFOV = 150,
+    AimColor = Color3.fromRGB(0, 255, 255),
+    ESPColor = Color3.fromRGB(0, 255, 255),
+    MenuColor = Color3.fromRGB(255, 0, 150),
+    Toggles = {},
+    Connections = {},
+    Flying = false,
+    Noclip = false,
+    GodMode = false,
+    Speed = 16,
+    Jump = 50,
+    TargetPlr = nil,
+    WidgetActive = false
+}
+
+local function GetChar(plr)
+    local p = plr or LocalPlayer
+    local char = p.Character
+    if not char then
+        char = p.CharacterAdded:Wait()
+    end
+    return char
+end
+
+local function GetRoot(char)
+    local c = char or GetChar()
+    local root = c:FindFirstChild("HumanoidRootPart") 
+        or c:FindFirstChild("Torso") 
+        or c:FindFirstChild("UpperTorso")
+    return root
+end
+
+local function GetHum(char)
+    local c = char or GetChar()
+    local hum = c:FindFirstChildOfClass("Humanoid")
+    return hum
+end
+
+local function CreateTween(obj, time, prop, style)
+    local info = TweenInfo.new(
+        time, 
+        style or Enum.EasingStyle.Exponential, 
+        Enum.EasingDirection.Out
+    )
+    local tween = TweenService:Create(obj, info, prop)
+    tween:Play()
+    return tween
+end
+
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1.5
+FOVCircle.NumSides = 100
+FOVCircle.Radius = Hub.AimFOV
+FOVCircle.Filled = false
+FOVCircle.Transparency = 1
+FOVCircle.Visible = false
+FOVCircle.Color = Hub.AimColor
+
+function Hub:Window(name, ver)
+    local RootGui = Instance.new("ScreenGui")
+    RootGui.Name = "UltimateHub_Enterprise_Final_v1"
+    RootGui.Parent = CoreGui
+    RootGui.ResetOnSpawn = false
+    RootGui.DisplayOrder = 999
+
+    local Main = Instance.new("CanvasGroup")
+    Main.Name = "MainFrame"
+    Main.Parent = RootGui
+    Main.AnchorPoint = Vector2.new(0.5, 0.5)
+    Main.Size = UDim2.new(0, 620, 0, 460)
+    Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+    Main.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+    Main.BorderSizePixel = 0
+    Main.GroupTransparency = 0
+    Main.ClipsDescendants = true
+
+    local MainCorner = Instance.new("UICorner")
+    MainCorner.CornerRadius = UDim.new(0, 18)
+    MainCorner.Parent = Main
+
+    local MainStroke = Instance.new("UIStroke")
+    MainStroke.Thickness = 2.5
+    MainStroke.Color = Color3.fromRGB(40, 40, 48)
+    MainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    MainStroke.Parent = Main
+
+    local Widget = Instance.new("TextButton")
+    Widget.Name = "HubWidget"
+    Widget.Parent = RootGui
+    Widget.BackgroundColor3 = Color3.fromRGB(15, 15, 22)
+    Widget.Size = UDim2.new(0, 80, 0, 80)
+    Widget.Position = UDim2.new(0.5, -40, 0, 45)
+    Widget.Visible = false
+    Widget.Text = "UH"
+    Widget.TextColor3 = Hub.AimColor
+    Widget.Font = Enum.Font.GothamBold
+    Widget.TextSize = 30
+    Widget.AutoButtonColor = false
+
+    local WCorner = Instance.new("UICorner")
+    WCorner.CornerRadius = UDim.new(1, 0)
+    WCorner.Parent = Widget
+
+    local WStroke = Instance.new("UIStroke")
+    WStroke.Thickness = 3
+    WStroke.Color = Hub.AimColor
+    WStroke.Parent = Widget
+
+    local function ToggleMenu()
+        Hub.Visible = not Hub.Visible
+        if Hub.Visible then
+            Main.Visible = true
+            CreateTween(Main, 0.8, {
+                Size = UDim2.new(0, 620, 0, 460), 
+                GroupTransparency = 0
+            }, Enum.EasingStyle.Back)
+            Widget.Visible = false
+        else
+            local anim = CreateTween(Main, 0.6, {
+                Size = UDim2.new(0, 0, 0, 0), 
+                GroupTransparency = 1
+            }, Enum.EasingStyle.Quart)
+            anim.Completed:Connect(function()
+                if not Hub.Visible then
+                    Main.Visible = false
+                    Widget.Visible = true
+                    CreateTween(Widget, 0.6, {
+                        Size = UDim2.new(0, 80, 0, 80)
+                    }, Enum.EasingStyle.Back)
+                end
+            end)
+        end
+    end
+
+    UserInputService.InputBegan:Connect(function(input)
+        if input.KeyCode == Enum.KeyCode.Pause then 
+            ToggleMenu() 
+        end
+    end)
+
+    Widget.MouseButton1Click:Connect(ToggleMenu)
+
+    local Sidebar = Instance.new("Frame")
+    Sidebar.Name = "Sidebar"
+    Sidebar.Parent = Main
+    Sidebar.BackgroundColor3 = Color3.fromRGB(7, 7, 12)
+    Sidebar.Size = UDim2.new(0, 200, 1, 0)
+    Sidebar.BorderSizePixel = 0
+
+    local S_Corner = Instance.new("UICorner")
+    S_Corner.CornerRadius = UDim.new(0, 18)
+    S_Corner.Parent = Sidebar
+
+    local Title = Instance.new("TextLabel")
+    Title.Name = "TitleLabel"
+    Title.Parent = Sidebar
+    Title.Size = UDim2.new(1, 0, 0, 90)
+    Title.Position = UDim2.new(0, 0, 0, 20)
+    Title.Text = name:upper()
+    Title.TextSize = 28
+    Title.Font = Enum.Font.GothamBold
+    Title.BackgroundTransparency = 1
+    
+    RunService.RenderStepped:Connect(function()
+        local h = tick() % 5 / 5
+        Title.TextColor3 = Color3.fromHSV(h, 0.5, 1)
+        WStroke.Color = Hub.AimColor
+        Widget.TextColor3 = Hub.AimColor
+        FOVCircle.Position = UserInputService:GetMouseLocation()
+    end)
+
+    local TabContainer = Instance.new("Frame")
+    TabContainer.Name = "TabContainer"
+    TabContainer.Parent = Sidebar
+    TabContainer.BackgroundTransparency = 1
+    TabContainer.Position = UDim2.new(0, 0, 0, 110)
+    TabContainer.Size = UDim2.new(1, 0, 1, -190)
+
+    local TabList = Instance.new("UIListLayout")
+    TabList.Name = "TabListLayout"
+    TabList.Parent = TabContainer
+    TabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    TabList.Padding = UDim.new(0, 10)
+
+    local PageContainer = Instance.new("Frame")
+    PageContainer.Name = "PageContainer"
+    PageContainer.Parent = Main
+    PageContainer.BackgroundTransparency = 1
+    PageContainer.Position = UDim2.new(0, 220, 0, 25)
+    PageContainer.Size = UDim2.new(1, -240, 1, -50)
+
+    local WindowObj = {}
+
+    function WindowObj:Tab(tname, icon)
+        local TabBtn = Instance.new("TextButton")
+        TabBtn.Name = tname .. "_TabBtn"
+        TabBtn.Parent = TabContainer
+        TabBtn.Size = UDim2.new(0.92, 0, 0, 48)
+        TabBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+        TabBtn.BackgroundTransparency = 1
+        TabBtn.Text = "      " .. (icon or "•") .. "      " .. tname
+        TabBtn.TextColor3 = Color3.fromRGB(130, 130, 160)
+        TabBtn.TextSize = 16
+        TabBtn.Font = Enum.Font.GothamSemibold
+        TabBtn.TextXAlignment = 0
+        TabBtn.BorderSizePixel = 0
+
+        local TabBtnCorner = Instance.new("UICorner")
+        TabBtnCorner.CornerRadius = UDim.new(0, 14)
+        TabBtnCorner.Parent = TabBtn
+
+        local Page = Instance.new("ScrollingFrame")
+        Page.Name = tname .. "_Page"
+        Page.Parent = PageContainer
+        Page.Size = UDim2.new(1, 0, 1, 0)
+        Page.BackgroundTransparency = 1
+        Page.Visible = false
+        Page.ScrollBarThickness = 0
+        Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        Page.BorderSizePixel = 0
+
+        local PageList = Instance.new("UIListLayout")
+        PageList.Name = "PageListLayout"
+        PageList.Parent = Page
+        PageList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        PageList.Padding = UDim.new(0, 12)
+
+        PageList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+            Page.CanvasSize = UDim2.new(0, 0, 0, PageList.AbsoluteContentSize.Y + 40)
+        end)
+
+        TabBtn.MouseButton1Click:Connect(function()
+            if Hub.ActivePage then 
+                Hub.ActivePage.Visible = false 
+            end
+            for _, v in pairs(TabContainer:GetChildren()) do
+                if v:IsA("TextButton") then
+                    CreateTween(v, 0.3, {
+                        BackgroundTransparency = 1, 
+                        TextColor3 = Color3.fromRGB(130, 130, 160)
+                    })
+                end
+            end
+            Hub.ActivePage = Page
+            Page.Visible = true
+            CreateTween(TabBtn, 0.3, {
+                BackgroundTransparency = 0.9, 
+                TextColor3 = Hub.AimColor
+            })
+        end)
+
+        if not Hub.ActivePage then
+            Hub.ActivePage = Page
+            Page.Visible = true
+            TabBtn.BackgroundTransparency = 0.9
+            TabBtn.TextColor3 = Hub.AimColor
+        end
+
+        local Elements = {}
+
+        function Elements:Switch(txt, callback)
+            local s_state = false
+            local Frame = Instance.new("TextButton")
+            Frame.Name = txt .. "_SwitchFrame"
+            Frame.Parent = Page
+            Frame.Size = UDim2.new(0.98, 0, 0, 52)
+            Frame.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+            Frame.Text = ""
+            Frame.AutoButtonColor = false
+            Frame.BorderSizePixel = 0
+            Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 15)
+            
+            local Label = Instance.new("TextLabel")
+            Label.Name = "SwitchLabel"
+            Label.Parent = Frame
+            Label.Size = UDim2.new(1, -90, 1, 0)
+            Label.Position = UDim2.new(0, 20, 0, 0)
+            Label.Text = txt
+            Label.TextColor3 = Color3.fromRGB(235, 235, 245)
+            Label.TextSize = 15
+            Label.Font = Enum.Font.Gotham
+            Label.TextXAlignment = 0
+            Label.BackgroundTransparency = 1
+            
+            local ToggleBg = Instance.new("Frame")
+            ToggleBg.Name = "ToggleBg"
+            ToggleBg.Parent = Frame
+            ToggleBg.Size = UDim2.new(0, 48, 0, 26)
+            ToggleBg.Position = UDim2.new(1, -65, 0.5, -13)
+            ToggleBg.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+            ToggleBg.BorderSizePixel = 0
+            Instance.new("UICorner", ToggleBg).CornerRadius = UDim.new(1, 0)
+            
+            local Circle = Instance.new("Frame")
+            Circle.Name = "ToggleCircle"
+            Circle.Parent = ToggleBg
+            Circle.Size = UDim2.new(0, 22, 0, 22)
+            Circle.Position = UDim2.new(0, 2, 0.5, -11)
+            Circle.BackgroundColor3 = Color3.new(1, 1, 1)
+            Circle.BorderSizePixel = 0
+            Instance.new("UICorner", Circle).CornerRadius = UDim.new(1, 0)
+
+            Frame.MouseButton1Click:Connect(function()
+                s_state = not s_state
+                CreateTween(ToggleBg, 0.4, {
+                    BackgroundColor3 = s_state and Hub.AimColor or Color3.fromRGB(45, 45, 58)
+                })
+                CreateTween(Circle, 0.4, {
+                    Position = s_state and UDim2.new(1, -24, 0.5, -11) or UDim2.new(0, 2, 0.5, -11)
+                })
+                pcall(callback, s_state)
+            end)
+        end
+
+        function Elements:Slider(txt, min, max, default, callback)
+            local S_Frame = Instance.new("Frame")
+            S_Frame.Name = txt .. "_SliderFrame"
+            S_Frame.Parent = Page
+            S_Frame.Size = UDim2.new(0.98, 0, 0, 75)
+            S_Frame.BackgroundTransparency = 1
+            S_Frame.BorderSizePixel = 0
+            
+            local S_Label = Instance.new("TextLabel")
+            S_Label.Name = "SliderLabel"
+            S_Label.Parent = S_Frame
+            S_Label.Size = UDim2.new(1, 0, 0, 35)
+            S_Label.Text = txt .. " — " .. default
+            S_Label.TextColor3 = Color3.new(1, 1, 1)
+            S_Label.Font = Enum.Font.Gotham
+            S_Label.TextSize = 15
+            S_Label.TextXAlignment = 0
+            S_Label.BackgroundTransparency = 1
+            
+            local Bar = Instance.new("TextButton")
+            Bar.Name = "SliderBar"
+            Bar.Parent = S_Frame
+            Bar.Size = UDim2.new(1, -10, 0, 10)
+            Bar.Position = UDim2.new(0, 5, 0, 50)
+            Bar.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+            Bar.Text = ""
+            Bar.BorderSizePixel = 0
+            Instance.new("UICorner", Bar)
+            
+            local Fill = Instance.new("Frame")
+            Fill.Name = "SliderFill"
+            Fill.Parent = Bar
+            Fill.Size = UDim2.new((default-min)/(max-min), 0, 1, 0)
+            Fill.BackgroundColor3 = Hub.AimColor
+            Fill.BorderSizePixel = 0
+            Instance.new("UICorner", Fill)
+
+            local sliding = false
+            local function update_slider()
+                local x_coord = math.clamp(
+                    (UserInputService:GetMouseLocation().X - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1
+                )
+                local val = math.floor(min + (max-min)*x_coord)
+                S_Label.Text, Fill.Size = txt .. " — " .. val, UDim2.new(x_coord, 0, 1, 0)
+                pcall(callback, val)
+            end
+            
+            Bar.InputBegan:Connect(function(i) 
+                if i.UserInputType == Enum.UserInputType.MouseButton1 then 
+                    sliding = true 
+                    update_slider() 
+                end 
+            end)
+            
+            UserInputService.InputChanged:Connect(function(i) 
+                if sliding and i.UserInputType == Enum.UserInputType.MouseMovement then 
+                    update_slider() 
+                end 
+            end)
+            
+            UserInputService.InputEnded:Connect(function(i) 
+                if i.UserInputType == Enum.UserInputType.MouseButton1 then 
+                    sliding = false 
+                end 
+            end)
+        end
+
+        function Elements:ColorPicker(txt, callback)
+            local C_Frame = Instance.new("TextButton")
+            C_Frame.Name = txt .. "_CPFrame"
+            C_Frame.Parent = Page
+            C_Frame.Size = UDim2.new(0.98, 0, 0, 52)
+            C_Frame.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+            C_Frame.Text = ""
+            C_Frame.BorderSizePixel = 0
+            Instance.new("UICorner", C_Frame).CornerRadius = UDim.new(0, 15)
+            
+            local C_Label = Instance.new("TextLabel")
+            C_Label.Name = "CPLabel"
+            C_Label.Parent = C_Frame
+            C_Label.Size = UDim2.new(1, -90, 1, 0)
+            C_Label.Position = UDim2.new(0, 20, 0, 0)
+            C_Label.Text = txt
+            C_Label.TextColor3 = Color3.new(1,1,1)
+            C_Label.BackgroundTransparency, C_Label.TextXAlignment = 1, 0
+            C_Label.Font, C_Label.TextSize = Enum.Font.Gotham, 15
+            
+            local Preview = Instance.new("Frame")
+            Preview.Name = "CPPreview"
+            Preview.Parent = C_Frame
+            Preview.Size = UDim2.new(0, 40, 0, 26)
+            Preview.Position = UDim2.new(1, -60, 0.5, -13)
+            Preview.BackgroundColor3 = Hub.AimColor
+            Preview.BorderSizePixel = 0
+            Instance.new("UICorner", Preview).CornerRadius = UDim.new(0, 8)
+
+            C_Frame.MouseButton1Click:Connect(function()
+                local new_color = Color3.fromHSV(tick()%5/5, 1, 1)
+                Preview.BackgroundColor3 = new_color
+                pcall(callback, new_color)
+            end)
+        end
+
+        function Elements:Input(txt, callback)
+            local Box = Instance.new("TextBox")
+            Box.Name = txt .. "_InputBox"
+            Box.Parent = Page
+            Box.Size = UDim2.new(0.98, 0, 0, 52)
+            Box.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+            Box.PlaceholderText = txt
+            Box.Text = ""
+            Box.TextColor3 = Color3.new(1, 1, 1)
+            Box.Font, Box.TextSize = Enum.Font.Gotham, 15
+            Box.BorderSizePixel = 0
+            Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 15)
+            
+            Box.FocusLost:Connect(function() 
+                pcall(callback, Box.Text) 
+            end)
+        end
+
+        function Elements:Button(txt, callback)
+            local Btn = Instance.new("TextButton")
+            Btn.Name = txt .. "_Button"
+            Btn.Parent = Page
+            Btn.Size = UDim2.new(0.98, 0, 0, 45)
+            Btn.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
+            Btn.Text, Btn.TextColor3, Btn.TextSize = txt, Color3.new(1, 1, 1), 15
+            Btn.Font = Enum.Font.GothamSemibold
+            Btn.BorderSizePixel = 0
+            Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 14)
+            
+            Btn.MouseButton1Click:Connect(function()
+                CreateTween(Btn, 0.15, {Size = UDim2.new(0.94, 0, 0, 40)})
+                task.wait(0.15)
+                CreateTween(Btn, 0.15, {Size = UDim2.new(0.98, 0, 0, 45)})
+                pcall(callback)
+            end)
+        end
+
+        return Elements
+    end
+    return WindowObj
+end
+
+local App = Hub:Window("UltimateHUB", "v25.0-MASTER")
+local Combat = App:Tab("Combat", "⚔️")
+local Visuals = App:Tab("Visuals", "👁️")
+local Player = App:Tab("Player", "🏃")
+local World = App:Tab("World", "🌎")
+local Admin = App:Tab("Admin", "⚡")
+
+Combat:Switch("Silent Aim (Metatable Hook)", function(s)
+    _G.SA_ENABLED = s
+    local mt = getrawmetatable(game)
+    setreadonly(mt, false)
+    local old_nc = mt.__namecall
+    mt.__namecall = newcclosure(function(self, ...)
+        if _G.SA_ENABLED and getnamecallmethod() == "FindPartOnRayWithIgnoreList" then
+            local t_part = nil
+            for _, v in pairs(Players:GetPlayers()) do
+                if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild("Head") then
+                    local _, vis = Camera:WorldToViewportPoint(v.Character.Head.Position)
+                    if vis then t_part = v.Character.Head end
+                end
+            end
+            if t_part then 
+                return old_nc(self, Ray.new(Camera.CFrame.p, (t_part.Position - Camera.CFrame.p).unit * 2000), ...) 
+            end
+        end
+        return old_nc(self, ...)
+    end)
+end)
+
+Combat:ColorPicker("Aimbot Circle Color", function(c) 
+    Hub.AimColor = c 
+    FOVCircle.Color = c 
+end)
+
+Combat:Slider("Aimbot FOV Radius", 10, 1200, 150, function(v) 
+    Hub.AimFOV = v 
+    FOVCircle.Radius = v 
+end)
+
+Combat:Switch("Show FOV Circle", function(s) 
+    FOVCircle.Visible = s 
+end)
+
+Visuals:Switch("Universal Highlight ESP", function(s)
+    _G.ESP_ACTIVE = s
+    RunService.RenderStepped:Connect(function()
+        if not _G.ESP_ACTIVE then return end
+        for _, v in pairs(Players:GetPlayers()) do
+            if v ~= LocalPlayer and v.Character then
+                local hl = v.Character:FindFirstChild("HL_UH") or Instance.new("Highlight", v.Character)
+                hl.Name, hl.Enabled, hl.FillColor = "HL_UH", true, Hub.ESPColor
+                local hum = GetHum(v.Character)
+                local tool = v.Character:FindFirstChildOfClass("Tool")
+                if not v.Character:FindFirstChild("INFO_UH") then
+                    local bb = Instance.new("BillboardGui", v.Character.Head)
+                    bb.Name, bb.Size, bb.AlwaysOnTop = "INFO_UH", UDim2.new(0,120,0,70), true
+                    local tl = Instance.new("TextLabel", bb)
+                    tl.Size, tl.Text, tl.TextColor3, tl.BackgroundTransparency = UDim2.new(1,0,1,0), "", Color3.new(1,1,1), 1
+                    RunService.RenderStepped:Connect(function() 
+                        if tl and hum then 
+                            tl.Text = v.Name .. " [" .. math.floor(hum.Health) .. "HP]\n" .. (tool and tool.Name or "Hands") 
+                        end 
+                    end)
+                end
+            end
+        end
+    end)
+end)
+
+Visuals:ColorPicker("ESP Theme Color", function(c) 
+    Hub.ESPColor = c 
+end)
+
+Visuals:Slider("FOV Override", 70, 140, 90, function(v) 
+    Camera.FieldOfView = v 
+end)
+
+Visuals:Switch("Dynamic Tracer Beams", function(s)
+    _G.TR_ACTIVE = s
+    RunService.RenderStepped:Connect(function()
+        if not _G.TR_ACTIVE then return end
+        for _, v in pairs(Players:GetPlayers()) do
+            if v ~= LocalPlayer and v.Character and GetRoot(v.Character) then
+                local b = workspace:FindFirstChild(v.Name .. "_Beam") or Instance.new("Part", workspace)
+                b.Name, b.Anchored, b.CanCollide, b.Transparency = v.Name .. "_Beam", true, false, 0.5
+                b.Color = Hub.ESPColor
+                local origin = GetRoot(GetChar()).Position
+                local target = GetRoot(v.Character).Position
+                local dist = (origin - target).Magnitude
+                b.CFrame = CFrame.lookAt(origin, target) * CFrame.new(0, 0, -dist/2)
+                b.Size = Vector3.new(0.2, 0.2, dist)
+            end
+        end
+    end)
+end)
+
+Player:Slider("Force WalkSpeed", 16, 1000, 16, function(v)
+    Hub.Speed = v
+    task.spawn(function()
+        while task.wait() do 
+            if GetHum() then 
+                GetHum().WalkSpeed = Hub.Speed 
+            end 
+        end
+    end)
+end)
+
+Player:Slider("Force JumpPower", 50, 1000, 50, function(v)
+    Hub.Jump = v
+    task.spawn(function()
+        while task.wait() do 
+            if GetHum() then 
+                GetHum().JumpPower = Hub.Jump 
+            end 
+        end
+    end)
+end)
+
+Player:Switch("FE Godmode Bypass", function(s)
+    _G.GM_ACTIVE = s
+    if s then 
+        local old_hum = GetHum() 
+        local new_hum = old_hum:Clone() 
+        new_hum.Parent = GetChar() 
+        old_hum:Destroy() 
+    end
+end)
+
+World:Switch("Full Bright Mode", function(s)
+    Lighting.Brightness = s and 4 or 1
+    Lighting.GlobalShadows = not s
+    Lighting.ClockTime = s and 14 or 12
+end)
+
+World:Switch("Ambient Fog Removal", function(s)
+    Lighting.FogEnd = s and 1e7 or 1000
+    Lighting.FogStart = s and 1e7 or 0
+end)
+
+Movement:Switch("Ultra Fly WASD", function(s)
+    Hub.Flying = s
+    local root = GetRoot()
+    local bv = root:FindFirstChild("FLY_UH") or Instance.new("BodyVelocity", root)
+    bv.Name, bv.MaxForce = "FLY_UH", Vector3.new(1,1,1)*1e7
+    task.spawn(function()
+        while Hub.Flying do
+            local move = Vector3.new(0,0,0)
+            if UserInputService:IsKeyDown("W") then move = move + Camera.CFrame.LookVector end
+            if UserInputService:IsKeyDown("S") then move = move - Camera.CFrame.LookVector end
+            if UserInputService:IsKeyDown("A") then move = move - Camera.CFrame.RightVector end
+            if UserInputService:IsKeyDown("D") then move = move + Camera.CFrame.RightVector end
+            bv.Velocity = move * 250 
+            task.wait()
+        end
+        bv:Destroy()
+    end)
+end)
+
+Movement:Switch("Noclip System Engine", function(s)
+    Hub.Noclip = s
+    RunService.Stepped:Connect(function() 
+        if Hub.Noclip then 
+            for _,v in pairs(GetChar():GetDescendants()) do 
+                if v:IsA("BasePart") then 
+                    v.CanCollide = false 
+                end 
+            end 
+        end 
+    end)
+end)
+
+Admin:Input("Target Player Nickname", function(v) 
+    _G.Target_HUB = v 
+end)
+
+Admin:Button("Teleport To Target", function()
+    if _G.Target_HUB and Players:FindFirstChild(_G.Target_HUB) then 
+        GetRoot().CFrame = GetRoot(Players[_G.Target_HUB].Character).CFrame 
+    end
+end)
+
+Admin:Button("Force Kick Target", function()
+    if _G.Target_HUB and Players:FindFirstChild(_G.Target_HUB) then 
+        Players[_G.Target_HUB]:Kick("UltimateHub Global Enforcement") 
+    end
+end)
+
+Admin:Button("Server Shutdown (Lua Overload)", function()
+    while true do 
+        print("Looping Global Shutdown Overload...") 
+    end
+end)
+
+Admin:Button("Full System Rejoin", function()
+    TeleportService:Teleport(game.PlaceId, LocalPlayer)
+end)
+
+Admin:Button("Clear All Client Parts", function()
+    for _,v in pairs(workspace:GetDescendants()) do 
+        if v.Name:find("_Beam") then 
+            v:Destroy() 
+        end 
+    end
+end)
+
+return Hub
